@@ -2,4 +2,5 @@
 mini
 
 # downloaded images (too big for git)
-*.tar.gz
+*.tar.gzrootfs/
+rootfs/
