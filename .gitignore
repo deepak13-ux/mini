@@ -1,0 +1,6 @@
+# the compiled program
+mini
+
+# downloaded images (too big for git)
+*.tar.gzrootfs/
+rootfs/
