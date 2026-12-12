@@ -1,4 +1,5 @@
 #include <cerrno>
+#include <csignal>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
@@ -6,6 +7,7 @@
 #include <system_error>
 #include <vector>
 
+#include <sched.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -85,6 +87,79 @@ int run_and_wait(const std::vector<std::string>& args) {
 }
 
 // ---------------------------------------------------------------------------
+// Signals and the container's PID 1
+// ---------------------------------------------------------------------------
+
+volatile sig_atomic_t g_forward_to = 0;
+
+void forward_signal(int sig) {
+    if (g_forward_to > 0) {
+        kill(g_forward_to, sig);
+    }
+}
+
+void forward_signals_to(pid_t pid) {
+    g_forward_to = pid;
+    struct sigaction sa {};
+    sa.sa_handler = forward_signal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART;
+    for (int sig : {SIGINT, SIGTERM, SIGHUP, SIGQUIT}) {
+        check(sigaction(sig, &sa, nullptr), "sigaction");
+    }
+}
+
+int run_init(const std::vector<std::string>& command) {
+    const pid_t child = check(fork(), "fork");
+    if (child == 0) {
+        exec_command(command);
+    }
+    forward_signals_to(child);
+    for (;;) {
+        int status = 0;
+        const pid_t done = waitpid(-1, &status, 0);
+        if (done == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
+            throw std::system_error(errno, std::generic_category(), "waitpid");
+        }
+        if (done == child) {
+            return exit_code(status);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Starting the container
+// ---------------------------------------------------------------------------
+
+struct Child {
+    const Options* opts;
+};
+
+int child_main(void* arg) {
+    const Child* child = static_cast<const Child*>(arg);
+    const Options& opts = *child->opts;
+    try {
+        check(sethostname("mini", 4), "sethostname");
+        return run_init(opts.command);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "mini: container set-up failed: %s\n", e.what());
+        return 125;
+    }
+}
+
+int run_container(const Options& opts) {
+    Child child{&opts};
+    const int flags = CLONE_NEWUTS | CLONE_NEWPID | SIGCHLD;
+    std::vector<char> stack(1024 * 1024);
+    const pid_t pid = check(clone(child_main, stack.data() + stack.size(), flags, &child), "clone");
+    forward_signals_to(pid);
+    return wait_for(pid);
+}
+
+// ---------------------------------------------------------------------------
 // main
 // ---------------------------------------------------------------------------
 
@@ -92,10 +167,10 @@ int main(int argc, char* argv[]) {
     Options opts;
     if (!parse_args(argc, argv, opts)) {
         print_usage();
-        return 2;  
+        return 2;
     }
     try {
-        return run_and_wait(opts.command);
+        return run_container(opts);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "mini: %s\n", e.what());
         return 125; 
