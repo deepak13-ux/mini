@@ -6,6 +6,7 @@ A small container runtime in C++, built as a learning project. The user (Deepak)
 
 - The user types the code themselves; that is how the plan teaches each system call. Explain, review and debug, but don't write or rewrite `mini`'s source unless asked.
 - Explain from first principles: define each term before using it, and prefer a small shell command that shows the feature over a long explanation.
+- For every day, give extra shell experiments beyond the plan's Try steps, so the user can watch what the kernel is doing: what to type, what they'll see, and why. Test them on this machine first. Prefer rootless versions (`unshare --user --map-root-user ...`) over `sudo` when they show the same thing.
 - Stay inside the plan's scope. Don't add features from later days, or beyond the plan, unless asked.
 
 ## The plan, by day
