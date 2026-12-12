@@ -2,5 +2,7 @@
 mini
 
 # downloaded images (too big for git)
-*.tar.gzrootfs/
+*.tar.gz
+
+# the extracted Alpine root filesystem
 rootfs/
